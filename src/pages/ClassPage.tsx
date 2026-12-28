@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
   ChevronRight,
-  ExternalLink,
   FileText,
   List,
   Minus,
-  PlayCircle,
   Plus,
 } from 'lucide-react';
 import { ChapterAccordionSidebar } from '../components/ChapterAccordionSidebar';
 import { CommentSection } from '../components/CommentSection';
-import { getPdfDownloadUrl } from '../lib/mediaEmbed';
 import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../lib/supabase';
 import {
   getClassBySlug,
@@ -21,17 +18,10 @@ import {
   listExercisesByChapterIds,
   listMaterialsByExerciseIds,
 } from '../services/dataService';
-import { Chapter, Exercise, isSafeExternalUrl, MathClass, SITE_ASSETS, StudyMaterial } from '../types';
-
-type ViewTab = 'chapters' | 'exercises' | 'pdf' | 'videos';
+import { Chapter, Exercise, MathClass, SITE_ASSETS, StudyMaterial } from '../types';
 
 export function ClassPage() {
   const { slug = 'class-9' } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const viewParam = (searchParams.get('view') as ViewTab | null) || 'chapters';
-  const activeTab: ViewTab = ['chapters', 'exercises', 'pdf', 'videos'].includes(viewParam)
-    ? viewParam
-    : 'chapters';
 
   const [mathClass, setMathClass] = useState<MathClass | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -104,12 +94,6 @@ export function ClassPage() {
     });
   };
 
-  const chapterMap = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
-  const exerciseMap = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises]);
-
-  const pdfMaterials = useMemo(() => materials.filter((m) => m.material_type === 'pdf'), [materials]);
-  const videoMaterials = useMemo(() => materials.filter((m) => m.material_type === 'youtube'), [materials]);
-
   const fallbackTitle =
     slug === 'class-10'
       ? 'Class 10 Mathematics'
@@ -118,11 +102,6 @@ export function ClassPage() {
       : slug.replace(/-/g, ' ');
   const classTitle = mathClass ? `${mathClass.name} Mathematics` : fallbackTitle;
   const heroImage = slug === 'class-10' ? SITE_ASSETS.class10Card : SITE_ASSETS.class9Card;
-
-  const setTab = (next: ViewTab) => {
-    if (next === 'chapters') setSearchParams({});
-    else setSearchParams({ view: next });
-  };
 
   return (
     <div className="bg-white min-h-[70vh]">
@@ -145,15 +124,6 @@ export function ClassPage() {
               <p className="text-base text-brand-navy/70 leading-relaxed max-w-2xl">
                 Click the plus (+) icon beside any chapter to expand its exercises, PDF notes, and video lessons.
               </p>
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-brand-navy/70 tabular-nums">
-                <span>{chapters.length} Chapters</span>
-                <span aria-hidden="true">·</span>
-                <span>{exercises.length} Exercises</span>
-                <span aria-hidden="true">·</span>
-                <span>{pdfMaterials.length} PDF Notes</span>
-                <span aria-hidden="true">·</span>
-                <span>{videoMaterials.length} Video Lessons</span>
-              </div>
             </div>
             <div className="hidden lg:block lg:col-span-4">
               <div className="rounded-3xl overflow-hidden shadow-md border border-white max-w-xs ml-auto">
@@ -167,40 +137,18 @@ export function ClassPage() {
             </div>
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-white shadow-sm border border-brand-purple-light/80">
-              {[
-                { id: 'chapters' as const, label: 'Chapters & Solutions' },
-                { id: 'exercises' as const, label: 'Exercise Wise' },
-                { id: 'pdf' as const, label: 'PDF Notes' },
-                { id: 'videos' as const, label: 'Video Lectures' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTab(tab.id)}
-                  className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    activeTab === tab.id
-                      ? 'bg-brand-purple text-white shadow-sm'
-                      : 'text-brand-navy/75 hover:bg-brand-purple-soft hover:text-brand-purple'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {mathClass && chapters.length > 0 && (
+          {mathClass && chapters.length > 0 && (
+            <div className="mt-6 flex lg:hidden">
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
-                className="lg:hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-navy text-white text-sm font-medium shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-navy text-white text-sm font-medium shadow-sm cursor-pointer"
               >
                 <List className="w-4 h-4" />
                 Chapters Menu
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -249,8 +197,7 @@ export function ClassPage() {
             />
 
             <div className="flex-1 min-w-0">
-              {activeTab === 'chapters' && (
-                chapters.length === 0 ? (
+              {chapters.length === 0 ? (
                   <EmptyState
                     title="No chapters published yet"
                     description="Chapters added from the admin panel will appear here automatically."
@@ -390,156 +337,7 @@ export function ClassPage() {
                         );
                       })}
                     </div>
-                  </div>
-                )
-              )}
-
-              {activeTab === 'exercises' && (
-                exercises.length === 0 ? (
-                  <EmptyState
-                    title="No exercises published yet"
-                    description="Exercises will appear here once added to chapters."
-                  />
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {exercises.map((ex) => {
-                      const ch = chapterMap.get(ex.chapter_id);
-                      return (
-                        <Link
-                          key={ex.id}
-                          to={`/exercise/${ex.id}`}
-                          className="group bg-white rounded-2xl p-5 border border-brand-gray shadow-sm hover:border-brand-purple/40 hover:shadow-md transition-all flex items-center justify-between gap-4"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs text-brand-navy/55 mb-1 tabular-nums">
-                              {ch ? `Chapter ${ch.chapter_number}: ${ch.chapter_name}` : 'Exercise'}
-                            </p>
-                            <h3 className="text-base font-bold text-brand-navy group-hover:text-brand-purple transition-colors truncate tabular-nums">
-                              Exercise {ex.exercise_number}
-                              {ex.exercise_name ? ` – ${ex.exercise_name}` : ''}
-                            </h3>
-                          </div>
-                          <ArrowRight className="w-5 h-5 text-brand-purple shrink-0 transition-transform group-hover:translate-x-1" />
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )
-              )}
-
-              {activeTab === 'pdf' && (
-                pdfMaterials.length === 0 ? (
-                  <EmptyState
-                    title="No PDF notes available yet"
-                    description="Google Drive PDF notes attached to exercises will appear here."
-                  />
-                ) : (
-                  <div className="space-y-4">
-                    {pdfMaterials.map((item) => {
-                      const ex = exerciseMap.get(item.exercise_id);
-                      const safe = isSafeExternalUrl(item.url);
-                      const downloadUrl = getPdfDownloadUrl(item.url);
-                      return (
-                        <div
-                          key={item.id}
-                          className="bg-white rounded-2xl p-5 border border-brand-gray shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                        >
-                          <div className="flex items-start gap-3.5 min-w-0">
-                            <div className="w-11 h-11 rounded-xl bg-brand-purple-light text-brand-purple flex items-center justify-center shrink-0">
-                              <FileText className="w-5 h-5" />
-                            </div>
-                            <div className="min-w-0">
-                              <h3 className="text-base font-semibold text-brand-navy truncate">
-                                {item.title}
-                              </h3>
-                              <p className="text-xs text-brand-navy/55 mt-0.5 tabular-nums">
-                                {ex ? `Exercise ${ex.exercise_number}${ex.exercise_name ? ` – ${ex.exercise_name}` : ''}` : 'PDF Notes'}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {ex && (
-                              <Link
-                                to={`/exercise/${ex.id}`}
-                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-purple text-white text-xs sm:text-sm font-medium hover:bg-brand-purple-dark"
-                              >
-                                View PDF
-                              </Link>
-                            )}
-                            {safe && downloadUrl && (
-                              <a
-                                href={downloadUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-purple-soft text-brand-purple text-xs sm:text-sm font-medium hover:bg-brand-purple-light"
-                              >
-                                Open
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )
-              )}
-
-              {activeTab === 'videos' && (
-                videoMaterials.length === 0 ? (
-                  <EmptyState
-                    title="No video lectures available yet"
-                    description="YouTube video lessons attached to exercises will appear here."
-                  />
-                ) : (
-                  <div className="space-y-4">
-                    {videoMaterials.map((item) => {
-                      const ex = exerciseMap.get(item.exercise_id);
-                      const safe = isSafeExternalUrl(item.url);
-                      return (
-                        <div
-                          key={item.id}
-                          className="bg-white rounded-2xl p-5 border border-brand-gray shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                        >
-                          <div className="flex items-start gap-3.5 min-w-0">
-                            <div className="w-11 h-11 rounded-xl bg-brand-navy text-white flex items-center justify-center shrink-0">
-                              <PlayCircle className="w-5 h-5" />
-                            </div>
-                            <div className="min-w-0">
-                              <h3 className="text-base font-semibold text-brand-navy truncate">
-                                {item.title}
-                              </h3>
-                              <p className="text-xs text-brand-navy/55 mt-0.5 tabular-nums">
-                                {ex ? `Exercise ${ex.exercise_number}${ex.exercise_name ? ` – ${ex.exercise_name}` : ''}` : 'Video Lesson'}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {ex && (
-                              <Link
-                                to={`/exercise/${ex.id}`}
-                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-purple text-white text-xs sm:text-sm font-medium hover:bg-brand-purple-dark"
-                              >
-                                Watch Lesson
-                              </Link>
-                            )}
-                            {safe && (
-                              <a
-                                href={item.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-navy text-white text-xs sm:text-sm font-medium hover:bg-brand-navy-light"
-                              >
-                                YouTube
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )
+                </div>
               )}
 
               <CommentSection title={classTitle} />
