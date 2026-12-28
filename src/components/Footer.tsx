@@ -47,7 +47,7 @@ export function Footer() {
   return (
     <footer className="bg-brand-navy text-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
           {/* Column 1: Brand */}
           <div className="lg:pr-4">
             <Link to="/" className="inline-block mb-4">
@@ -105,73 +105,21 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Column 3: Class 9 Mathematics */}
-          <div>
-            <h3 className="text-sm font-semibold text-white mb-4">Class 9 Mathematics</h3>
-            <ul className="space-y-2.5 text-sm text-white/75">
-              <li>
-                <Link to="/class/class-9" className="hover:text-white transition-colors">
-                  Chapters &amp; Solutions
-                </Link>
-              </li>
-              <li>
-                <Link to="/class/class-9?view=exercises" className="hover:text-white transition-colors">
-                  Exercise Wise
-                </Link>
-              </li>
-              <li>
-                <Link to="/class/class-9?view=pdf" className="hover:text-white transition-colors">
-                  PDF Notes
-                </Link>
-              </li>
-              <li>
-                <Link to="/class/class-9?view=videos" className="hover:text-white transition-colors">
-                  Video Lectures
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column 4: Class 10 Mathematics */}
-          <div>
-            <h3 className="text-sm font-semibold text-white mb-4">Class 10 Mathematics</h3>
-            <ul className="space-y-2.5 text-sm text-white/75">
-              <li>
-                <Link to="/class/class-10" className="hover:text-white transition-colors">
-                  Chapters &amp; Solutions
-                </Link>
-              </li>
-              <li>
-                <Link to="/class/class-10?view=exercises" className="hover:text-white transition-colors">
-                  Exercise Wise
-                </Link>
-              </li>
-              <li>
-                <Link to="/class/class-10?view=pdf" className="hover:text-white transition-colors">
-                  PDF Notes
-                </Link>
-              </li>
-              <li>
-                <Link to="/class/class-10?view=videos" className="hover:text-white transition-colors">
-                  Video Lectures
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column 5: Contact Us */}
+          {/* Column 3: Contact Us */}
           <div>
             <h3 className="text-sm font-semibold text-white mb-4">Contact Us</h3>
             <ul className="space-y-3 text-sm text-white/75">
               <li className="flex items-start gap-2.5">
                 <Mail className="w-4 h-4 text-brand-purple-light shrink-0 mt-0.5" />
-                <a href="mailto:hello@mathgurupk.com" className="hover:text-white transition-colors break-all">
-                  hello@mathgurupk.com
+                <a href="mailto:abaidch932.press@gmail.com" className="hover:text-white transition-colors break-all">
+                  abaidch932.press@gmail.com
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <Phone className="w-4 h-4 text-brand-purple-light shrink-0 mt-0.5" />
-                <span className="tabular-nums">+92 300 000 0000</span>
+                <a href="tel:+923021847194" className="hover:text-white transition-colors tabular-nums">
+                  0302-1847194
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-brand-purple-light shrink-0 mt-0.5" />

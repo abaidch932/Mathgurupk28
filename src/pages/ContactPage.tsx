@@ -27,10 +27,10 @@ export function ContactPage() {
             </div>
             <h2 className="text-lg font-bold">Email</h2>
             <a
-              href="mailto:hello@mathgurupk.com"
+              href="mailto:abaidch932.press@gmail.com"
               className="text-sm text-white/80 hover:text-white transition-colors block break-all"
             >
-              hello@mathgurupk.com
+              abaidch932.press@gmail.com
             </a>
           </div>
 
@@ -39,7 +39,12 @@ export function ContactPage() {
               <Phone className="w-5 h-5 text-white" />
             </div>
             <h2 className="text-lg font-bold">Phone / WhatsApp</h2>
-            <p className="text-sm text-white/90 tabular-nums">+92 300 000 0000</p>
+            <a
+              href="tel:+923021847194"
+              className="text-sm text-white/90 hover:text-white transition-colors tabular-nums block"
+            >
+              0302-1847194
+            </a>
           </div>
 
           <div className="rounded-3xl bg-brand-purple-light text-brand-navy p-7 space-y-3">

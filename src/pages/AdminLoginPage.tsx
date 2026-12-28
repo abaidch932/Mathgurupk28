@@ -42,6 +42,10 @@ export function AdminLoginPage() {
       const message = err instanceof Error ? err.message : '';
       if (message.includes('not authorized')) {
         setError('You are not authorized to access the admin panel.');
+      } else if (message.toLowerCase().includes('invalid path specified')) {
+        setError(
+          'Your VITE_SUPABASE_URL has an extra path (like /rest/v1 or /auth/v1). Set it to only https://YOUR-PROJECT-ID.supabase.co in your environment variables and redeploy.'
+        );
       } else if (message.toLowerCase().includes('invalid login credentials')) {
         setError('Invalid email address or password.');
       } else {

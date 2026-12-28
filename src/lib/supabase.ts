@@ -1,7 +1,32 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
+function normalizeSupabaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return '';
+    }
+    // Hosted Supabase project URLs must always be the bare origin (no /rest/v1, /auth/v1, etc.)
+    if (parsed.hostname.toLowerCase().endsWith('.supabase.co')) {
+      return parsed.origin;
+    }
+    // Strip accidental API subpaths on self-hosted/custom domains and trailing slashes
+    const cleanedPath = parsed.pathname
+      .replace(/\/+(rest|auth|storage|graphql|realtime|functions)\/v\d+(\/.*)?$/i, '')
+      .replace(/\/+$/, '');
+    return `${parsed.origin}${cleanedPath}`;
+  } catch {
+    return '';
+  }
+}
+
+const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '';
+const rawSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+
+const supabaseUrl = normalizeSupabaseUrl(rawSupabaseUrl);
+const supabaseAnonKey = rawSupabaseAnonKey.trim().replace(/^["']|["']$/g, '');
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
