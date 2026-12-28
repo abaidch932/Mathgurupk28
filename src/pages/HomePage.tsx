@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Calculator, Layers, PlayCircle } from 'lucide-react';
+import { ScientificCalculatorModal } from '../components/ScientificCalculatorModal';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { listClasses } from '../services/dataService';
 import { MathClass, SITE_ASSETS } from '../types';
@@ -30,6 +31,7 @@ const FALLBACK_CLASSES: Array<{
 export function HomePage() {
   const [classes, setClasses] = useState<MathClass[]>([]);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -140,9 +142,19 @@ export function HomePage() {
             <h2 className="text-xl font-bold text-brand-navy mb-2.5">
               Easy Mathematics Solutions
             </h2>
-            <p className="text-sm sm:text-[15px] text-brand-navy/70 leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-brand-navy/70 leading-relaxed flex-1">
               Understand difficult mathematical questions through simple explanations.
             </p>
+            <div className="mt-5 pt-4 border-t border-brand-gray">
+              <button
+                type="button"
+                onClick={() => setCalcOpen(true)}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-purple text-white text-sm font-semibold hover:bg-brand-purple-dark transition-colors shadow-sm shadow-brand-purple/20 cursor-pointer"
+              >
+                <Calculator className="w-4 h-4" />
+                Scientific Calculator
+              </button>
+            </div>
           </div>
 
           <div className="bg-gradient-to-br from-brand-purple to-brand-purple-dark text-white rounded-3xl p-7 sm:p-8 shadow-xl shadow-brand-purple/25 flex flex-col">
@@ -198,6 +210,8 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      <ScientificCalculatorModal open={calcOpen} onClose={() => setCalcOpen(false)} />
     </div>
   );
 }
