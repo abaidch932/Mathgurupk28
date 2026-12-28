@@ -1,0 +1,6 @@
+{
+  "name": "Math Guru PK",
+  "description": "Learn Mathematics The Easy Way — chapter-wise solutions, exercise explanations, PDF notes, and video lessons for Class 9 and Class 10 students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

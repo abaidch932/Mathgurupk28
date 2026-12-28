@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Readex Pro", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-brand-purple: #8060E8;
+  --color-brand-purple-dark: #6846D6;
+  --color-brand-purple-light: #EAE3FF;
+  --color-brand-purple-soft: #F5F2FF;
+  --color-brand-navy: #09283D;
+  --color-brand-navy-light: #103A57;
+  --color-brand-gray: #F2F2F2;
+}
+
+@layer base {
+  html {
+    font-family: "Readex Pro", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: #09283D;
+    background-color: #FFFFFF;
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
