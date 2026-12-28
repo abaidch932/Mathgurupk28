@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
+  BookMarked,
   BookOpen,
   Check,
   ExternalLink,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
+import { SmartSyllabusAdminSection } from '../components/SmartSyllabusAdminSection';
 import { useAuth } from '../context/AuthContext';
 import {
   createChapter,
@@ -54,7 +56,7 @@ import {
   StudyMaterialType,
 } from '../types';
 
-type AdminTab = 'classes' | 'chapters' | 'exercises' | 'materials' | 'comments';
+type AdminTab = 'classes' | 'chapters' | 'exercises' | 'materials' | 'smart' | 'comments';
 
 export function AdminDashboardPage() {
   const { user, authReady, isAdmin, adminChecked, logout } = useAuth();
@@ -188,6 +190,7 @@ export function AdminDashboardPage() {
     { id: 'chapters', label: 'Manage Chapters', icon: BookOpen },
     { id: 'exercises', label: 'Manage Exercises', icon: FolderOpen },
     { id: 'materials', label: 'Manage PDFs & Videos', icon: FileText },
+    { id: 'smart', label: 'Smart Syllabus', icon: BookMarked },
     { id: 'comments', label: 'Manage Comments', icon: MessageSquare, count: pendingCount },
   ];
 
@@ -333,6 +336,14 @@ export function AdminDashboardPage() {
                 onSelectExercise={setSelectedExerciseId}
                 materials={materials}
                 onRefresh={() => loadMaterials(selectedExerciseId)}
+                showToast={showToast}
+                confirmDeleteKey={confirmDeleteKey}
+                setConfirmDeleteKey={setConfirmDeleteKey}
+              />
+            )}
+
+            {tab === 'smart' && (
+              <SmartSyllabusAdminSection
                 showToast={showToast}
                 confirmDeleteKey={confirmDeleteKey}
                 setConfirmDeleteKey={setConfirmDeleteKey}

@@ -17,6 +17,8 @@ export const LIMITS = {
   CONTACT_SUBJECT_MAX: 160,
   CONTACT_MESSAGE_MIN: 10,
   CONTACT_MESSAGE_MAX: 2000,
+  SMART_SECTION_TITLE_MAX: 120,
+  SMART_SECTION_DESC_MAX: 300,
 } as const;
 
 export const SLUG_REGEX = /^[a-z0-9-]+$/;
@@ -95,6 +97,29 @@ export interface StudentComment {
   student_name: string;
   comment: string;
   status: CommentStatus;
+  created_at: string;
+}
+
+export type SmartClassLabel = 'All' | 'Class 9' | 'Class 10';
+
+export interface SmartSection {
+  id: string;
+  title: string;
+  description: string | null;
+  class_label: SmartClassLabel;
+  sort_order: number;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface SmartItem {
+  id: string;
+  section_id: string;
+  material_type: StudyMaterialType;
+  title: string;
+  url: string;
+  sort_order: number;
+  is_published: boolean;
   created_at: string;
 }
 

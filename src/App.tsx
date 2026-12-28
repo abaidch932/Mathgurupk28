@@ -14,6 +14,7 @@ import { ContactPage } from './pages/ContactPage';
 import { ExercisePage } from './pages/ExercisePage';
 import { HomePage } from './pages/HomePage';
 import { SearchPage } from './pages/SearchPage';
+import { SmartSyllabusPage } from './pages/SmartSyllabusPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/class/:slug/chapter/:chapterId" element={<ChapterPage />} />
               <Route path="/exercise/:exerciseId" element={<ExercisePage />} />
               <Route path="/search" element={<SearchPage />} />
+              <Route path="/smart-syllabus" element={<SmartSyllabusPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
             </Route>

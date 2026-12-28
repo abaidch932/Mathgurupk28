@@ -8,6 +8,9 @@ import {
   MathClass,
   SLUG_REGEX,
   slugify,
+  SmartClassLabel,
+  SmartItem,
+  SmartSection,
   StudentComment,
   StudyMaterial,
   StudyMaterialType,
@@ -25,6 +28,11 @@ function formatDbError(error: { code?: string; message?: string }, duplicateHint
     return new Error(duplicateHint || 'A record with that identifier or number already exists.');
   }
   if (code === '42P01' || (error.message && error.message.includes('schema cache'))) {
+    if (error.message && /smart_(sections|items)/i.test(error.message)) {
+      return new Error(
+        'Smart Syllabus tables are missing. Please run supabase/smart_syllabus_migration.sql in Supabase SQL Editor.'
+      );
+    }
     return new Error('Database tables are missing. Please run supabase/schema.sql in Supabase SQL Editor.');
   }
   if (code === '42501') {
@@ -527,6 +535,199 @@ export async function updateCommentStatus(id: string, status: CommentStatus): Pr
 export async function deleteComment(id: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('comments').delete().eq('id', id);
+  if (error) throw formatDbError(error);
+}
+
+// ---------- SMART SYLLABUS (SEPARATE CUSTOM SECTIONS) ----------
+export async function listSmartSections(options?: {
+  includeUnpublished?: boolean;
+}): Promise<SmartSection[]> {
+  const supabase = requireSupabase();
+  let q = supabase
+    .from('smart_sections')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (!options?.includeUnpublished) {
+    q = q.eq('is_published', true);
+  }
+  const { data, error } = await q;
+  if (error) throw formatDbError(error);
+  return (data || []) as SmartSection[];
+}
+
+export async function createSmartSection(input: {
+  title: string;
+  description?: string | null;
+  class_label: SmartClassLabel;
+  sort_order: number;
+  is_published: boolean;
+}): Promise<SmartSection> {
+  const title = clampText(input.title, LIMITS.SMART_SECTION_TITLE_MAX);
+  const description = input.description
+    ? clampText(input.description, LIMITS.SMART_SECTION_DESC_MAX)
+    : null;
+  if (!title) {
+    throw new Error('Section title is required.');
+  }
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('smart_sections')
+    .insert({
+      title,
+      description: description || null,
+      class_label: input.class_label,
+      sort_order: toSortOrder(input.sort_order),
+      is_published: Boolean(input.is_published),
+    })
+    .select('*')
+    .single();
+  if (error) throw formatDbError(error);
+  return data as SmartSection;
+}
+
+export async function updateSmartSection(
+  id: string,
+  input: {
+    title: string;
+    description?: string | null;
+    class_label: SmartClassLabel;
+    sort_order: number;
+    is_published: boolean;
+  }
+): Promise<void> {
+  const title = clampText(input.title, LIMITS.SMART_SECTION_TITLE_MAX);
+  const description = input.description
+    ? clampText(input.description, LIMITS.SMART_SECTION_DESC_MAX)
+    : null;
+  if (!title) {
+    throw new Error('Section title is required.');
+  }
+  const supabase = requireSupabase();
+  const { error } = await supabase
+    .from('smart_sections')
+    .update({
+      title,
+      description: description || null,
+      class_label: input.class_label,
+      sort_order: toSortOrder(input.sort_order),
+      is_published: Boolean(input.is_published),
+    })
+    .eq('id', id);
+  if (error) throw formatDbError(error);
+}
+
+export async function deleteSmartSection(id: string): Promise<void> {
+  const supabase = requireSupabase();
+  const { error } = await supabase.from('smart_sections').delete().eq('id', id);
+  if (error) throw formatDbError(error);
+}
+
+export async function listSmartItemsBySection(
+  sectionId: string,
+  options?: { includeUnpublished?: boolean }
+): Promise<SmartItem[]> {
+  if (!isUuid(sectionId)) return [];
+  const supabase = requireSupabase();
+  let q = supabase
+    .from('smart_items')
+    .select('*')
+    .eq('section_id', sectionId)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (!options?.includeUnpublished) {
+    q = q.eq('is_published', true);
+  }
+  const { data, error } = await q;
+  if (error) throw formatDbError(error);
+  return (data || []) as SmartItem[];
+}
+
+export async function listAllSmartItems(options?: {
+  includeUnpublished?: boolean;
+}): Promise<SmartItem[]> {
+  const supabase = requireSupabase();
+  let q = supabase
+    .from('smart_items')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (!options?.includeUnpublished) {
+    q = q.eq('is_published', true);
+  }
+  const { data, error } = await q;
+  if (error) throw formatDbError(error);
+  return (data || []) as SmartItem[];
+}
+
+export async function createSmartItem(input: {
+  section_id: string;
+  material_type: StudyMaterialType;
+  title: string;
+  url: string;
+  sort_order: number;
+  is_published: boolean;
+}): Promise<SmartItem> {
+  const title = clampText(input.title, LIMITS.MATERIAL_TITLE_MAX);
+  const url = clampText(input.url, LIMITS.MATERIAL_URL_MAX);
+  if (!input.section_id || !title) {
+    throw new Error('Section and item title are required.');
+  }
+  if (!isSafeExternalUrl(url)) {
+    throw new Error('Please enter a valid http:// or https:// URL.');
+  }
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('smart_items')
+    .insert({
+      section_id: input.section_id,
+      material_type: input.material_type,
+      title,
+      url,
+      sort_order: toSortOrder(input.sort_order),
+      is_published: Boolean(input.is_published),
+    })
+    .select('*')
+    .single();
+  if (error) throw formatDbError(error);
+  return data as SmartItem;
+}
+
+export async function updateSmartItem(
+  id: string,
+  input: {
+    material_type: StudyMaterialType;
+    title: string;
+    url: string;
+    sort_order: number;
+    is_published: boolean;
+  }
+): Promise<void> {
+  const title = clampText(input.title, LIMITS.MATERIAL_TITLE_MAX);
+  const url = clampText(input.url, LIMITS.MATERIAL_URL_MAX);
+  if (!title) {
+    throw new Error('Item title is required.');
+  }
+  if (!isSafeExternalUrl(url)) {
+    throw new Error('Please enter a valid http:// or https:// URL.');
+  }
+  const supabase = requireSupabase();
+  const { error } = await supabase
+    .from('smart_items')
+    .update({
+      material_type: input.material_type,
+      title,
+      url,
+      sort_order: toSortOrder(input.sort_order),
+      is_published: Boolean(input.is_published),
+    })
+    .eq('id', id);
+  if (error) throw formatDbError(error);
+}
+
+export async function deleteSmartItem(id: string): Promise<void> {
+  const supabase = requireSupabase();
+  const { error } = await supabase.from('smart_items').delete().eq('id', id);
   if (error) throw formatDbError(error);
 }
 

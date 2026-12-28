@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, Calculator, Layers, PlayCircle } from 'lucide-react';
+import { ArrowRight, BookMarked, BookOpen, Calculator, PlayCircle } from 'lucide-react';
 import { ScientificCalculatorModal } from '../components/ScientificCalculatorModal';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { listClasses } from '../services/dataService';
@@ -159,12 +159,21 @@ export function HomePage() {
 
           <div className="bg-gradient-to-br from-brand-purple to-brand-purple-dark text-white rounded-3xl p-7 sm:p-8 shadow-xl shadow-brand-purple/25 flex flex-col">
             <div className="w-12 h-12 rounded-2xl bg-white/18 text-white flex items-center justify-center mb-5">
-              <Layers className="w-6 h-6" />
+              <BookMarked className="w-6 h-6" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2.5">Chapter-Wise Learning</h2>
-            <p className="text-sm sm:text-[15px] text-white/88 leading-relaxed">
-              Explore complete chapter-wise and exercise-wise mathematics solutions.
+            <h2 className="text-xl font-bold text-white mb-2.5">Smart Syllabus</h2>
+            <p className="text-sm sm:text-[15px] text-white/88 leading-relaxed flex-1">
+              Access Smart Syllabus PDFs, important questions, guess papers, and exam notes.
             </p>
+            <div className="mt-5 pt-4 border-t border-white/20">
+              <Link
+                to="/smart-syllabus"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-brand-purple text-sm font-semibold hover:bg-brand-purple-soft transition-colors shadow-sm"
+              >
+                Open Smart Syllabus
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
 
           <div className="bg-white rounded-3xl p-7 sm:p-8 shadow-lg shadow-brand-navy/5 border border-brand-gray flex flex-col">
