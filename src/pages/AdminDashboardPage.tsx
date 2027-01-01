@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
@@ -36,6 +36,7 @@ import {
   listAllChapters,
   listAllComments,
   listAllExercises,
+  listAllStudyMaterials,
   listClasses,
   listMaterialsByExercise,
   updateChapter,
@@ -67,7 +68,10 @@ export function AdminDashboardPage() {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [comments, setComments] = useState<StudentComment[]>([]);
+  const [allMaterials, setAllMaterials] = useState<StudyMaterial[]>([]);
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
+  const [materialsLoading, setMaterialsLoading] = useState(false);
+  const materialsRequestIdRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -94,15 +98,17 @@ export function AdminDashboardPage() {
     if (!isAdmin) return;
     setLoading(true);
     try {
-      const [cls, ch, ex, cmt] = await Promise.all([
+      const [cls, ch, ex, mats, cmt] = await Promise.all([
         listClasses({ includeUnpublished: true }),
         listAllChapters({ includeUnpublished: true }),
         listAllExercises({ includeUnpublished: true }),
+        listAllStudyMaterials({ includeUnpublished: true }),
         listAllComments(),
       ]);
       setClasses(cls);
       setChapters(ch);
       setExercises(ex);
+      setAllMaterials(mats);
       setComments(cmt);
       setSelectedClassId((prev) => (prev && cls.some((c) => c.id === prev) ? prev : cls[0]?.id || ''));
     } catch (err) {
@@ -148,22 +154,51 @@ export function AdminDashboardPage() {
 
   const loadMaterials = useCallback(
     async (exerciseId: string) => {
+      const reqId = ++materialsRequestIdRef.current;
+      // Clear immediately so materials from a previously selected exercise never linger
+      setMaterials([]);
       if (!exerciseId) {
-        setMaterials([]);
+        setMaterialsLoading(false);
         return;
       }
+      setMaterialsLoading(true);
       try {
         const rows = await listMaterialsByExercise(exerciseId, { includeUnpublished: true });
-        setMaterials(rows);
+        if (reqId !== materialsRequestIdRef.current) return;
+        const scopedRows = rows.filter((r) => r.exercise_id === exerciseId);
+        setMaterials(scopedRows);
+        setAllMaterials((prev) => [
+          ...prev.filter((m) => m.exercise_id !== exerciseId),
+          ...scopedRows,
+        ]);
       } catch (err) {
+        if (reqId !== materialsRequestIdRef.current) return;
         showToast('error', err instanceof Error ? err.message : 'Failed to load study materials.');
+      } finally {
+        if (reqId === materialsRequestIdRef.current) {
+          setMaterialsLoading(false);
+        }
       }
     },
     [showToast]
   );
 
+  const refreshAllMaterials = useCallback(async () => {
+    try {
+      const mats = await listAllStudyMaterials({ includeUnpublished: true });
+      setAllMaterials(mats);
+      if (selectedExerciseId) {
+        setMaterials(mats.filter((m) => m.exercise_id === selectedExerciseId));
+      } else {
+        setMaterials([]);
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Failed to refresh study materials.');
+    }
+  }, [selectedExerciseId, showToast]);
+
   useEffect(() => {
-    if (tab === 'materials' && selectedExerciseId && isAdmin) {
+    if (tab === 'materials' && isAdmin) {
       loadMaterials(selectedExerciseId);
     }
   }, [tab, selectedExerciseId, isAdmin, loadMaterials]);
@@ -308,6 +343,7 @@ export function AdminDashboardPage() {
                 classes={classes}
                 chapters={filteredChapters}
                 exercises={filteredExercises}
+                allMaterials={allMaterials}
                 selectedClassId={selectedClassId}
                 selectedChapterId={selectedChapterId}
                 onSelectClass={setSelectedClassId}
@@ -328,6 +364,7 @@ export function AdminDashboardPage() {
                 classes={classes}
                 chapters={filteredChapters}
                 exercises={filteredExercises}
+                allMaterials={allMaterials}
                 selectedClassId={selectedClassId}
                 selectedChapterId={selectedChapterId}
                 selectedExerciseId={selectedExerciseId}
@@ -335,7 +372,8 @@ export function AdminDashboardPage() {
                 onSelectChapter={setSelectedChapterId}
                 onSelectExercise={setSelectedExerciseId}
                 materials={materials}
-                onRefresh={() => loadMaterials(selectedExerciseId)}
+                materialsLoading={materialsLoading}
+                onRefresh={refreshAllMaterials}
                 showToast={showToast}
                 confirmDeleteKey={confirmDeleteKey}
                 setConfirmDeleteKey={setConfirmDeleteKey}
@@ -903,6 +941,7 @@ function ExercisesSection({
   classes,
   chapters,
   exercises,
+  allMaterials,
   selectedClassId,
   selectedChapterId,
   onSelectClass,
@@ -916,6 +955,7 @@ function ExercisesSection({
   classes: MathClass[];
   chapters: Chapter[];
   exercises: Exercise[];
+  allMaterials: StudyMaterial[];
   selectedClassId: string;
   selectedChapterId: string;
   onSelectClass: (id: string) => void;
@@ -1135,7 +1175,13 @@ function ExercisesSection({
           <p className="p-6 text-sm text-brand-navy/60">No exercises in this chapter yet.</p>
         ) : (
           <div className="divide-y divide-brand-gray">
-            {exercises.map((ex, idx) => (
+            {exercises.map((ex, idx) => {
+              const exMats = allMaterials.filter((m) => m.exercise_id === ex.id);
+              const pdfCount = exMats.filter((m) => m.material_type === 'pdf').length;
+              const videoCount = exMats.filter((m) => m.material_type === 'youtube').length;
+              const draftCount = exMats.filter((m) => !m.is_published).length;
+
+              return (
               <div key={ex.id} className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-brand-navy tabular-nums">
@@ -1143,9 +1189,28 @@ function ExercisesSection({
                     {ex.exercise_name ? ` – ${ex.exercise_name}` : ''}
                     <span className="text-xs font-normal text-brand-navy/45 ml-2">Order {ex.sort_order}</span>
                   </p>
-                  <p className={`text-xs font-medium mt-0.5 ${ex.is_published ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    {ex.is_published ? 'Published' : 'Unpublished'}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs mt-1">
+                    <span className={`font-medium ${ex.is_published ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {ex.is_published ? 'Published' : 'Unpublished'}
+                    </span>
+                    <span className="text-brand-navy/25">·</span>
+                    {pdfCount === 0 && videoCount === 0 ? (
+                      <span className="text-brand-navy/45">No PDF/Video yet</span>
+                    ) : (
+                      <span className="text-brand-navy/75 font-medium tabular-nums">
+                        {pdfCount} PDF{pdfCount === 1 ? '' : 's'}
+                        {videoCount > 0 ? ` · ${videoCount} Video${videoCount === 1 ? '' : 's'}` : ''}
+                      </span>
+                    )}
+                    {draftCount > 0 && (
+                      <>
+                        <span className="text-brand-navy/25">·</span>
+                        <span className="text-amber-700 font-medium tabular-nums">
+                          {draftCount} Draft{draftCount === 1 ? '' : 's'}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button type="button" disabled={idx === 0} onClick={() => handleMove(idx, -1)} aria-label="Move up" className="p-2 rounded-xl bg-brand-gray text-brand-navy/75 hover:bg-brand-purple-light hover:text-brand-purple disabled:opacity-35 cursor-pointer">
@@ -1210,7 +1275,8 @@ function ExercisesSection({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -1223,6 +1289,7 @@ function MaterialsSection({
   classes,
   chapters,
   exercises,
+  allMaterials,
   selectedClassId,
   selectedChapterId,
   selectedExerciseId,
@@ -1230,6 +1297,7 @@ function MaterialsSection({
   onSelectChapter,
   onSelectExercise,
   materials,
+  materialsLoading,
   onRefresh,
   showToast,
   confirmDeleteKey,
@@ -1238,6 +1306,7 @@ function MaterialsSection({
   classes: MathClass[];
   chapters: Chapter[];
   exercises: Exercise[];
+  allMaterials: StudyMaterial[];
   selectedClassId: string;
   selectedChapterId: string;
   selectedExerciseId: string;
@@ -1245,21 +1314,55 @@ function MaterialsSection({
   onSelectChapter: (id: string) => void;
   onSelectExercise: (id: string) => void;
   materials: StudyMaterial[];
+  materialsLoading: boolean;
   onRefresh: () => Promise<void>;
   showToast: (k: 'success' | 'error', t: string) => void;
   confirmDeleteKey: string | null;
   setConfirmDeleteKey: (k: string | null) => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [targetExerciseId, setTargetExerciseId] = useState<string>(selectedExerciseId);
   const [materialType, setMaterialType] = useState<StudyMaterialType>('pdf');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
   const [sortOrder, setSortOrder] = useState('1');
   const [isPublished, setIsPublished] = useState(true);
   const [saving, setSaving] = useState(false);
+  const pendingEditRef = useRef<StudyMaterial | null>(null);
+
+  const selectedClass = classes.find((c) => c.id === selectedClassId) || null;
+  const selectedChapter = chapters.find((ch) => ch.id === selectedChapterId) || null;
+  const selectedExercise = exercises.find((ex) => ex.id === selectedExerciseId) || null;
+
+  const chapterMaterials = useMemo(() => {
+    const exMap = new Map(exercises.map((e) => [e.id, e]));
+    return allMaterials
+      .filter((m) => exMap.has(m.exercise_id))
+      .map((m) => ({ material: m, exercise: exMap.get(m.exercise_id)! }))
+      .sort((a, b) => {
+        if (a.exercise.sort_order !== b.exercise.sort_order) {
+          return a.exercise.sort_order - b.exercise.sort_order;
+        }
+        return a.material.sort_order - b.material.sort_order;
+      });
+  }, [allMaterials, exercises]);
 
   useEffect(() => {
+    const pending = pendingEditRef.current;
+    if (pending && pending.exercise_id === selectedExerciseId) {
+      pendingEditRef.current = null;
+      setEditingId(pending.id);
+      setTargetExerciseId(pending.exercise_id);
+      setMaterialType(pending.material_type);
+      setTitle(pending.title);
+      setUrl(pending.url);
+      setSortOrder(String(pending.sort_order));
+      setIsPublished(pending.is_published);
+      return;
+    }
+    pendingEditRef.current = null;
     setEditingId(null);
+    setTargetExerciseId(selectedExerciseId);
     setTitle('');
     setUrl('');
     setIsPublished(true);
@@ -1271,6 +1374,7 @@ function MaterialsSection({
 
   const resetForm = () => {
     setEditingId(null);
+    setTargetExerciseId(selectedExerciseId);
     setTitle('');
     setUrl('');
     setSortOrder(String(materials.length + 1));
@@ -1279,31 +1383,44 @@ function MaterialsSection({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedExerciseId) {
+    const saveExerciseId = editingId ? targetExerciseId || selectedExerciseId : selectedExerciseId;
+    if (!saveExerciseId) {
       showToast('error', 'Select an exercise first.');
       return;
     }
+    const saveExercise = exercises.find((ex) => ex.id === saveExerciseId);
     setSaving(true);
     try {
       if (editingId) {
         await updateStudyMaterial(editingId, {
+          exercise_id: saveExerciseId,
           material_type: materialType,
           title,
           url,
           sort_order: Number(sortOrder) || 0,
           is_published: isPublished,
         });
-        showToast('success', 'Study material updated.');
+        showToast(
+          'success',
+          saveExercise
+            ? `Updated and saved under Exercise ${saveExercise.exercise_number}.`
+            : 'Study material updated.'
+        );
       } else {
         await createStudyMaterial({
-          exercise_id: selectedExerciseId,
+          exercise_id: saveExerciseId,
           material_type: materialType,
           title,
           url,
           sort_order: Number(sortOrder) || 0,
           is_published: isPublished,
         });
-        showToast('success', materialType === 'pdf' ? 'PDF saved.' : 'YouTube video saved.');
+        showToast(
+          'success',
+          `${materialType === 'pdf' ? 'PDF' : 'YouTube video'} saved to Exercise ${
+            saveExercise?.exercise_number || ''
+          }${isPublished ? '' : ' (as Draft)'}.`.trim()
+        );
       }
       resetForm();
       await onRefresh();
@@ -1312,6 +1429,21 @@ function MaterialsSection({
     } finally {
       setSaving(false);
     }
+  };
+
+  const startEditingMaterial = (m: StudyMaterial) => {
+    if (m.exercise_id !== selectedExerciseId) {
+      pendingEditRef.current = m;
+      onSelectExercise(m.exercise_id);
+      return;
+    }
+    setEditingId(m.id);
+    setTargetExerciseId(m.exercise_id);
+    setMaterialType(m.material_type);
+    setTitle(m.title);
+    setUrl(m.url);
+    setSortOrder(String(m.sort_order));
+    setIsPublished(m.is_published);
   };
 
   return (
@@ -1359,11 +1491,16 @@ function MaterialsSection({
             className="w-full h-11 px-4 rounded-xl bg-brand-gray/70 border border-brand-gray text-sm focus:outline-none focus:ring-2 focus:ring-brand-purple focus:bg-white"
           >
             {exercises.length === 0 && <option value="">No exercises</option>}
-            {exercises.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                Exercise {ex.exercise_number}{ex.exercise_name ? ` – ${ex.exercise_name}` : ''}
-              </option>
-            ))}
+            {exercises.map((ex) => {
+              const exMats = allMaterials.filter((m) => m.exercise_id === ex.id);
+              const pdfCount = exMats.filter((m) => m.material_type === 'pdf').length;
+              const videoCount = exMats.filter((m) => m.material_type === 'youtube').length;
+              return (
+                <option key={ex.id} value={ex.id}>
+                  Exercise {ex.exercise_number}{ex.exercise_name ? ` – ${ex.exercise_name}` : ''} ({pdfCount} PDF, {videoCount} Video)
+                </option>
+              );
+            })}
           </select>
         </div>
       </div>
@@ -1376,8 +1513,37 @@ function MaterialsSection({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form onSubmit={handleSubmit} className="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm space-y-4">
             <h2 className="text-base font-bold text-brand-navy">
-              {editingId ? 'Edit Study Material' : 'Add PDF or YouTube Video'}
+              {editingId ? 'Edit / Move Study Material' : 'Add PDF or YouTube Video'}
             </h2>
+            {selectedExercise && (
+              <div className="rounded-xl bg-brand-purple-soft/80 border border-brand-purple-light px-3.5 py-2.5 text-xs text-brand-navy">
+                <span className="font-semibold text-brand-purple">Saving to: </span>
+                <span className="font-medium tabular-nums">
+                  {selectedClass?.name || 'Class'} → Ch {selectedChapter?.chapter_number || ''} → Exercise{' '}
+                  {editingId
+                    ? exercises.find((e) => e.id === targetExerciseId)?.exercise_number || selectedExercise.exercise_number
+                    : selectedExercise.exercise_number}
+                </span>
+              </div>
+            )}
+            {editingId && (
+              <div>
+                <label className="block text-xs font-medium text-brand-navy/70 mb-1">
+                  Assigned Exercise (Move to another exercise if needed)
+                </label>
+                <select
+                  value={targetExerciseId}
+                  onChange={(e) => setTargetExerciseId(e.target.value)}
+                  className="w-full h-10 px-3.5 rounded-xl bg-brand-gray/70 border border-brand-gray text-sm focus:outline-none focus:ring-2 focus:ring-brand-purple focus:bg-white"
+                >
+                  {exercises.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      Exercise {ex.exercise_number}{ex.exercise_name ? ` – ${ex.exercise_name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-brand-gray">
               <button
                 type="button"
@@ -1410,7 +1576,11 @@ function MaterialsSection({
                 maxLength={LIMITS.MATERIAL_TITLE_MAX}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder={materialType === 'pdf' ? 'Exercise 1.1 Solved Notes' : 'Exercise 1.1 Full Lecture'}
+                placeholder={
+                  materialType === 'pdf'
+                    ? `Exercise ${selectedExercise?.exercise_number || '1.1'} Solved Notes`
+                    : `Exercise ${selectedExercise?.exercise_number || '1.1'} Full Lecture`
+                }
                 className="w-full h-10 px-3.5 rounded-xl bg-brand-gray/70 border border-brand-gray text-sm focus:outline-none focus:ring-2 focus:ring-brand-purple focus:bg-white"
               />
             </div>
@@ -1446,7 +1616,7 @@ function MaterialsSection({
                 onChange={(e) => setIsPublished(e.target.checked)}
                 className="w-4 h-4 accent-brand-purple rounded"
               />
-              Published
+              Published (visible to students)
             </label>
             <div className="flex items-center gap-2">
               <button
@@ -1464,90 +1634,156 @@ function MaterialsSection({
             </div>
           </form>
 
-          <div className="lg:col-span-7 bg-white rounded-3xl shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-brand-gray">
-              <h3 className="text-base font-bold text-brand-navy">
-                Attached Resources ({materials.length})
-              </h3>
-            </div>
-            {materials.length === 0 ? (
-              <p className="p-6 text-sm text-brand-navy/60">No PDFs or videos attached to this exercise yet.</p>
-            ) : (
-              <div className="divide-y divide-brand-gray">
-                {materials.map((m) => (
-                  <div key={m.id} className="px-6 py-4 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-brand-purple mb-0.5">
-                        {m.material_type === 'pdf' ? 'PDF Notes' : 'YouTube Video'} ·{' '}
-                        <span className={m.is_published ? 'text-emerald-700' : 'text-amber-700'}>
-                          {m.is_published ? 'Published' : 'Unpublished'}
-                        </span>
-                      </p>
-                      <p className="text-sm font-semibold text-brand-navy truncate">{m.title}</p>
-                      <a
-                        href={m.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-brand-navy/55 hover:text-brand-purple truncate block max-w-md"
-                      >
-                        {m.url}
-                      </a>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(m.id);
-                          setMaterialType(m.material_type);
-                          setTitle(m.title);
-                          setUrl(m.url);
-                          setSortOrder(String(m.sort_order));
-                          setIsPublished(m.is_published);
-                        }}
-                        className="p-2 rounded-lg bg-brand-purple-soft text-brand-purple cursor-pointer"
-                        aria-label="Edit material"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      {confirmDeleteKey === `mat:${m.id}` ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await deleteStudyMaterial(m.id);
-                                setConfirmDeleteKey(null);
-                                showToast('success', 'Material deleted.');
-                                await onRefresh();
-                              } catch (err) {
-                                showToast('error', err instanceof Error ? err.message : 'Failed to delete material.');
-                              }
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs cursor-pointer"
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteKey(null)}
-                            className="px-2.5 py-1.5 rounded-lg bg-brand-gray text-brand-navy text-xs cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
+          <div className="lg:col-span-7 space-y-6">
+            <div className="bg-white rounded-3xl shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-brand-gray flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-brand-navy tabular-nums">
+                  {selectedExercise
+                    ? `Exercise ${selectedExercise.exercise_number} Resources (${materialsLoading ? '…' : materials.length})`
+                    : `Attached Resources (${materialsLoading ? '…' : materials.length})`}
+                </h3>
+                {selectedExercise && (
+                  <Link
+                    to={`/exercise/${selectedExercise.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-purple hover:underline shrink-0"
+                  >
+                    Preview page
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+              </div>
+              {materialsLoading ? (
+                <p className="p-6 text-sm text-brand-navy/60">
+                  Loading materials for Exercise {selectedExercise?.exercise_number || ''}...
+                </p>
+              ) : materials.length === 0 ? (
+                <p className="p-6 text-sm text-brand-navy/60">
+                  No PDFs or videos attached to Exercise {selectedExercise?.exercise_number || 'this exercise'} yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-brand-gray">
+                  {materials.map((m) => (
+                    <div key={m.id} className="px-6 py-4 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-brand-purple mb-0.5">
+                          {m.material_type === 'pdf' ? 'PDF Notes' : 'YouTube Video'} ·{' '}
+                          <span className={m.is_published ? 'text-emerald-700' : 'text-amber-700'}>
+                            {m.is_published ? 'Published' : 'Unpublished (Draft)'}
+                          </span>
+                        </p>
+                        <p className="text-sm font-semibold text-brand-navy truncate">{m.title}</p>
+                        <a
+                          href={m.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-brand-navy/55 hover:text-brand-purple truncate block max-w-md"
+                        >
+                          {m.url}
+                        </a>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteKey(`mat:${m.id}`)}
-                          className="p-2 rounded-lg bg-red-50 text-red-600 cursor-pointer"
-                          aria-label="Delete material"
+                          onClick={() => startEditingMaterial(m)}
+                          className="p-2 rounded-lg bg-brand-purple-soft text-brand-purple cursor-pointer"
+                          aria-label="Edit or move material"
+                          title="Edit or move to another exercise"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                        {confirmDeleteKey === `mat:${m.id}` ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await deleteStudyMaterial(m.id);
+                                  setConfirmDeleteKey(null);
+                                  showToast('success', 'Material deleted.');
+                                  await onRefresh();
+                                } catch (err) {
+                                  showToast('error', err instanceof Error ? err.message : 'Failed to delete material.');
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs cursor-pointer"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteKey(null)}
+                              className="px-2.5 py-1.5 rounded-lg bg-brand-gray text-brand-navy text-xs cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteKey(`mat:${m.id}`)}
+                            className="p-2 rounded-lg bg-red-50 text-red-600 cursor-pointer"
+                            aria-label="Delete material"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {selectedChapter && exercises.length > 1 && (
+              <div className="bg-white rounded-3xl shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-brand-gray">
+                  <h3 className="text-sm font-bold text-brand-navy tabular-nums">
+                    All Saved in Chapter {selectedChapter.chapter_number} ({chapterMaterials.length})
+                  </h3>
+                  <p className="text-xs text-brand-navy/55 mt-0.5">
+                    Click Edit to move any PDF or video if it was saved under the wrong exercise.
+                  </p>
+                </div>
+                {chapterMaterials.length === 0 ? (
+                  <p className="p-6 text-xs text-brand-navy/60">
+                    No PDFs or videos saved in Chapter {selectedChapter.chapter_number} yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-brand-gray">
+                    {chapterMaterials.map(({ material: m, exercise: ex }) => (
+                      <div
+                        key={m.id}
+                        className={`px-6 py-3 flex items-center justify-between gap-3 text-xs ${
+                          m.exercise_id === selectedExerciseId ? 'bg-brand-purple-soft/40' : ''
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-brand-navy tabular-nums">
+                            Ex {ex.exercise_number}
+                          </span>
+                          <span className="text-brand-navy/35 mx-1.5">·</span>
+                          <span className="font-semibold text-brand-purple">
+                            {m.material_type === 'pdf' ? 'PDF' : 'Video'}
+                          </span>
+                          <span className="text-brand-navy/35 mx-1.5">·</span>
+                          <span className="text-brand-navy/80 truncate">{m.title}</span>
+                          {!m.is_published && (
+                            <span className="ml-2 text-amber-700 font-semibold">(Draft)</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => startEditingMaterial(m)}
+                          className="px-2.5 py-1.5 rounded-lg bg-brand-purple-soft text-brand-purple font-semibold shrink-0 cursor-pointer"
+                        >
+                          Edit / Move
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>

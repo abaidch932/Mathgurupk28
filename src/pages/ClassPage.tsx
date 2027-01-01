@@ -291,8 +291,12 @@ export function ClassPage() {
                                         const exMaterials = materials.filter(
                                           (m) => m.exercise_id === ex.id
                                         );
-                                        const hasPdf = exMaterials.some((m) => m.material_type === 'pdf');
-                                        const hasVideo = exMaterials.some((m) => m.material_type === 'youtube');
+                                        const hasPdf = exMaterials.some(
+                                          (m) => String(m.material_type || '').toLowerCase() === 'pdf'
+                                        );
+                                        const hasVideo = exMaterials.some(
+                                          (m) => String(m.material_type || '').toLowerCase() === 'youtube'
+                                        );
 
                                         return (
                                           <li key={ex.id}>

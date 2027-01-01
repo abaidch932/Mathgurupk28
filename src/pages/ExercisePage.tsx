@@ -40,6 +40,10 @@ export function ExercisePage() {
     let active = true;
     setLoading(true);
     setError('');
+    setExercise(null);
+    setChapter(null);
+    setMaterials([]);
+    setSelectedPdfId('');
 
     if (!isSupabaseConfigured) {
       setError(SUPABASE_NOT_CONFIGURED_MESSAGE);
@@ -58,6 +62,7 @@ export function ExercisePage() {
           setClassChapters([]);
           setClassExercises([]);
           setMaterials([]);
+          setSelectedPdfId('');
           return;
         }
         const [ch, allClasses, mats] = await Promise.all([
@@ -77,13 +82,16 @@ export function ExercisePage() {
           const exList = await listExercisesByChapterIds(chList.map((c) => c.id));
           if (!active) return;
           setClassExercises(exList);
+        } else {
+          setClassChapters([]);
+          setClassExercises([]);
         }
 
         // Strictly scope materials to this exact exercise_id
         const scopedMaterials = mats.filter((m) => m.exercise_id === ex.id);
         setMaterials(scopedMaterials);
         const firstPdf = scopedMaterials.find(
-          (m) => m.material_type === 'pdf' && isSafeExternalUrl(m.url)
+          (m) => String(m.material_type || '').toLowerCase() === 'pdf' && isSafeExternalUrl(m.url)
         );
         setSelectedPdfId(firstPdf?.id || '');
       } catch (err) {
@@ -99,8 +107,12 @@ export function ExercisePage() {
     };
   }, [exerciseId]);
 
-  const pdfNotes = materials.filter((m) => m.material_type === 'pdf' && isSafeExternalUrl(m.url));
-  const youtubeVideos = materials.filter((m) => m.material_type === 'youtube' && isSafeExternalUrl(m.url));
+  const pdfNotes = materials.filter(
+    (m) => String(m.material_type || '').toLowerCase() === 'pdf' && isSafeExternalUrl(m.url)
+  );
+  const youtubeVideos = materials.filter(
+    (m) => String(m.material_type || '').toLowerCase() === 'youtube' && isSafeExternalUrl(m.url)
+  );
 
   const activePdf = pdfNotes.find((p) => p.id === selectedPdfId) || pdfNotes[0] || null;
   const activePdfEmbedUrl = activePdf ? getPdfEmbedUrl(activePdf.url) : null;

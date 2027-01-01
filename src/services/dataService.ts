@@ -368,6 +368,34 @@ export async function deleteExercise(id: string): Promise<void> {
 }
 
 // ---------- STUDY MATERIALS (PDF & YOUTUBE) ----------
+function normalizeMaterial(row: StudyMaterial): StudyMaterial {
+  const rawType = String(row.material_type || '').trim().toLowerCase();
+  const normalizedType: StudyMaterialType = rawType === 'youtube' ? 'youtube' : 'pdf';
+  return {
+    ...row,
+    material_type: normalizedType,
+    title: typeof row.title === 'string' ? row.title.trim() : '',
+    url: typeof row.url === 'string' ? row.url.trim() : '',
+  };
+}
+
+export async function listAllStudyMaterials(options?: {
+  includeUnpublished?: boolean;
+}): Promise<StudyMaterial[]> {
+  const supabase = requireSupabase();
+  let q = supabase
+    .from('study_materials')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (!options?.includeUnpublished) {
+    q = q.eq('is_published', true);
+  }
+  const { data, error } = await q;
+  if (error) throw formatDbError(error);
+  return ((data || []) as StudyMaterial[]).map(normalizeMaterial);
+}
+
 export async function listMaterialsByExercise(
   exerciseId: string,
   options?: { includeUnpublished?: boolean }
@@ -385,7 +413,7 @@ export async function listMaterialsByExercise(
   }
   const { data, error } = await q;
   if (error) throw formatDbError(error);
-  return (data || []) as StudyMaterial[];
+  return ((data || []) as StudyMaterial[]).map(normalizeMaterial);
 }
 
 export async function listMaterialsByExerciseIds(
@@ -406,7 +434,7 @@ export async function listMaterialsByExerciseIds(
   }
   const { data, error } = await q;
   if (error) throw formatDbError(error);
-  return (data || []) as StudyMaterial[];
+  return ((data || []) as StudyMaterial[]).map(normalizeMaterial);
 }
 
 export async function createStudyMaterial(input: {
@@ -417,20 +445,23 @@ export async function createStudyMaterial(input: {
   sort_order: number;
   is_published: boolean;
 }): Promise<StudyMaterial> {
+  const exerciseId = (input.exercise_id || '').trim();
   const title = clampText(input.title, LIMITS.MATERIAL_TITLE_MAX);
   const url = clampText(input.url, LIMITS.MATERIAL_URL_MAX);
-  if (!input.exercise_id || !title) {
-    throw new Error('Exercise and material title are required.');
+  if (!isUuid(exerciseId) || !title) {
+    throw new Error('Please select a valid exercise and enter a material title.');
   }
   if (!isSafeExternalUrl(url)) {
     throw new Error('Please enter a valid http:// or https:// URL.');
   }
+  const materialType: StudyMaterialType =
+    String(input.material_type).trim().toLowerCase() === 'youtube' ? 'youtube' : 'pdf';
   const supabase = requireSupabase();
   const { data, error } = await supabase
     .from('study_materials')
     .insert({
-      exercise_id: input.exercise_id,
-      material_type: input.material_type,
+      exercise_id: exerciseId,
+      material_type: materialType,
       title,
       url,
       sort_order: toSortOrder(input.sort_order),
@@ -438,13 +469,19 @@ export async function createStudyMaterial(input: {
     })
     .select('*')
     .single();
-  if (error) throw formatDbError(error);
-  return data as StudyMaterial;
+  if (error) {
+    throw formatDbError(
+      error,
+      'A unique constraint in Supabase blocked saving this material. Please check that study_materials does not have a UNIQUE constraint on exercise_id.'
+    );
+  }
+  return normalizeMaterial(data as StudyMaterial);
 }
 
 export async function updateStudyMaterial(
   id: string,
   input: {
+    exercise_id?: string;
     material_type: StudyMaterialType;
     title: string;
     url: string;
@@ -460,18 +497,40 @@ export async function updateStudyMaterial(
   if (!isSafeExternalUrl(url)) {
     throw new Error('Please enter a valid http:// or https:// URL.');
   }
+  const materialType: StudyMaterialType =
+    String(input.material_type).trim().toLowerCase() === 'youtube' ? 'youtube' : 'pdf';
+  const payload: {
+    exercise_id?: string;
+    material_type: StudyMaterialType;
+    title: string;
+    url: string;
+    sort_order: number;
+    is_published: boolean;
+  } = {
+    material_type: materialType,
+    title,
+    url,
+    sort_order: toSortOrder(input.sort_order),
+    is_published: Boolean(input.is_published),
+  };
+  if (input.exercise_id !== undefined) {
+    const nextExerciseId = input.exercise_id.trim();
+    if (!isUuid(nextExerciseId)) {
+      throw new Error('Please select a valid target exercise.');
+    }
+    payload.exercise_id = nextExerciseId;
+  }
   const supabase = requireSupabase();
   const { error } = await supabase
     .from('study_materials')
-    .update({
-      material_type: input.material_type,
-      title,
-      url,
-      sort_order: toSortOrder(input.sort_order),
-      is_published: Boolean(input.is_published),
-    })
+    .update(payload)
     .eq('id', id);
-  if (error) throw formatDbError(error);
+  if (error) {
+    throw formatDbError(
+      error,
+      'A unique constraint in Supabase blocked moving this material. Please check that study_materials does not have a UNIQUE constraint on exercise_id.'
+    );
+  }
 }
 
 export async function deleteStudyMaterial(id: string): Promise<void> {
